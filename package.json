@@ -1,0 +1,11 @@
+{
+  "name": "devops-lab-automation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "docs:generate": "node scripts/install-terraform-docs.mjs && node scripts/generate-terraform-docs.mjs",
+    "docs:check": "node scripts/install-terraform-docs.mjs && node scripts/generate-terraform-docs.mjs --check && node scripts/check-docs.mjs",
+    "docs:build": "npm --prefix docs-site run build",
+    "test:drift": "node --test scripts/drift-report.test.mjs"
+  }
+}

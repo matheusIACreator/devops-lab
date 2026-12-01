@@ -1,0 +1,22 @@
+formatter: markdown table
+version: ">= 0.25.1"
+sections:
+  hide: [header, footer]
+sort:
+  enabled: true
+  by: name
+settings:
+  anchor: false
+  default: true
+  required: true
+  sensitive: true
+  type: true
+output-values:
+  enabled: false
+output:
+  file: ../docs/reference/terraform.md
+  mode: inject
+  template: |-
+    <!-- BEGIN_TF_DOCS -->
+    {{ .Content }}
+    <!-- END_TF_DOCS -->

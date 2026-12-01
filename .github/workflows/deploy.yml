@@ -10,7 +10,7 @@ permissions:
   contents: read
   id-token: write
 concurrency:
-  group: azure-lab-deploy
+  group: azure-lab-state
   cancel-in-progress: false
 jobs:
   deploy:
@@ -78,3 +78,14 @@ jobs:
             work/dashboard-*.png
             web/test-results/
           retention-days: 7
+      - name: Record approved release for drift
+        if: success() && vars.TF_STATE_STORAGE_ACCOUNT != ''
+        env:
+          STORAGE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
+          STATE_CONTAINER: ${{ vars.TF_STATE_CONTAINER }}
+          RELEASE_KEY: ${{ vars.TF_RELEASE_KEY }}
+        shell: bash
+        run: |
+          SERVER=$(az acr show -n "$REGISTRY" --query loginServer -o tsv)
+          node scripts/release-config.mjs write "$RUNNER_TEMP/release.json" "$SERVER/devops-lab:$IMAGE_TAG" "$IMAGE_TAG"
+          az storage blob upload --account-name "$STORAGE_ACCOUNT" --container-name "$STATE_CONTAINER" --name "$RELEASE_KEY" --file "$RUNNER_TEMP/release.json" --auth-mode login --overwrite --output none

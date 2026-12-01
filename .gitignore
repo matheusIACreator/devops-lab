@@ -18,3 +18,7 @@ playwright-report/
 load-results.json
 **/*.tsbuildinfo
 !.terraform.lock.hcl
+*.backend.hcl
+*.auto.tfvars.json
+docs-site/work/
+/infra/backend.tf

@@ -4,6 +4,25 @@ Um laboratório Azure de ponta a ponta: aplicação Next.js/React com shadcn/ui,
 
 [Abrir laboratório publicado](https://ca-devops-lab.mangoplant-1a4839a2.northeurope.azurecontainerapps.io) · [GitHub Actions](https://github.com/matheusIACreator/devops-lab/actions)
 
+## Documentação e automações
+
+[Portal de documentação](https://matheusIACreator.github.io/devops-lab/) · [Guia de drift](docs/guides/drift.md) · [Ativação futura](docs/guides/automation-setup.md)
+
+- O workflow **Documentation** gera as referências com terraform-docs 0.25.1, verifica links e constrói um portal Next.js/React com shadcn criado pelo CLI oficial. PRs validam; pushes na main publicam no GitHub Pages.
+- O portal tem busca local e guias de arquitetura, execução, entrega, operação e encerramento. Não usa credenciais Azure para construir ou servir as páginas.
+- O workflow **Terraform drift** está preparado, com agendamento condicionado a DRIFT_ENABLED. Usa uma identidade separada de leitura, state privado e um resumo que omite valores de atributos e secrets. Nunca executa apply.
+- **Entrega em 01/12/2026:** documentação e Pages concluídos nesta etapa; drift fica desativado por decisão do usuário enquanto a assinatura Azure está desabilitada. O bootstrap de storage não foi aplicado.
+
+```powershell
+npm run docs:generate
+npm run docs:check
+npm --prefix docs-site ci
+npm --prefix docs-site run build
+node --test scripts/drift-report.test.mjs
+```
+
+O workflow regenera as tabelas antes de publicar, sem precisar de um commit automático com permissões de escrita. Para atualizar os snapshots Markdown do repositório, execute docs:generate e inclua as alterações no seu commit.
+
 ## Começar localmente
 
 Requisitos: Node.js 22+, npm e, para containers, Docker Desktop com Linux containers.
@@ -67,7 +86,7 @@ O preset gerado foi `base-nova` (Base UI). O código gerado fica em `web/compone
 
 Pré-requisitos: assinatura ativa, Azure CLI autenticada (`az login`), Terraform >= 1.9 e permissão de criar recursos e atribuir o papel AcrPull. O projeto foi validado com Terraform 1.14.0. Se instalado localmente neste laboratório, use `.tools/terraform/terraform.exe` no lugar de `terraform`.
 
-**Antes de provisionar:** confirme a assinatura, a região permitida e o saldo no portal. O vencimento informado é 20/11/2026; planeje exportar dados e remover o laboratório em 19/11. Nenhuma rotina de exclusão automática está habilitada.
+**Antes de provisionar:** confirme a assinatura, a região permitida e o saldo no portal. O crédito original venceu em 20/11/2026. A consulta de escrita em 01/12/2026 retornou ReadOnlyDisabledSubscription, apesar do estado em cache da CLI indicar Enabled. Nenhuma rotina de exclusão automática está habilitada.
 
 ```powershell
 az account show --query '{name:name,id:id}' -o json
@@ -104,7 +123,7 @@ $tag = git rev-parse HEAD
 
 O script usa Docker local e `az acr login` para publicar no ACR. Isso evita a restrição `TasksOperationsNotAllowed` de assinaturas de avaliação. Para construir, fazer smoke test dentro do container e publicar antes de preparar o plano, use `./scripts/publish-image.ps1 -Registry SEU_REGISTRY`, seguido de `./scripts/deploy.ps1 -ImageTag $tag -SkipBuild`. O segundo plano troca imagem, porta e probes para a aplicação na porta 3000. Após aplicar, **grave `image`, `app_port = 3000` e `revision` em `terraform.tfvars`** com os mesmos valores. Faça isso também após cada deploy/rollback por pipeline antes de aplicar Terraform novamente, evitando que a infraestrutura volte para uma imagem antiga. Não execute Terraform e o pipeline ao mesmo tempo.
 
-O estado fica local nesta primeira versão: **não o envie ao Git**. Guarde backup seguro até remover todos os recursos. Para trabalho em equipe, migre para backend Azure Blob com locking antes de compartilhar a gestão do ambiente.
+O estado permanece local até executar a [migração opcional para Azure Blob](docs/guides/automation-setup.md): **não o envie ao Git**. O template infra/backend.tf.example não altera o backend por conta própria; ele só vira backend.tf durante a ativação. Guarde backup seguro até remover todos os recursos.
 
 Se a assinatura limitar o número de ambientes Container Apps e você já tiver um, informe seu ID em `existing_environment_id`. O Terraform apenas referencia esse ambiente; não o altera nem o destrói. Nesse modo, os logs usam a configuração do ambiente compartilhado, e o workspace/cap de 0,1 GB deste laboratório não são criados. O tráfego e os logs do lab podem consumir recursos desse ambiente. O registry continua na região `location`, enquanto a aplicação fica na região do ambiente referenciado.
 

@@ -61,3 +61,45 @@ foreach ($name in $values.Keys) {
   Write-Host "Configured: $name"
 }
 Write-Host "GitHub environment ready: $Repository / azure-lab. No client secret created."
+
+# Optional automation setup, available only after the state migration and Terraform apply.
+if ($outputs.PSObject.Properties['drift_client_id'] -and $outputs.drift_client_id.value) {
+  $config = $outputs.automation_configuration.value
+  $storageName = ($config.state_storage_account_id -split '/')[-1]
+  $common = [ordered]@{
+    TF_STATE_STORAGE_ACCOUNT = $storageName
+    TF_STATE_CONTAINER = $config.state_container
+    TF_STATE_KEY = 'devops-lab.tfstate'
+    TF_RELEASE_KEY = 'release.json'
+  }
+  function Set-EnvironmentVariables {
+    param([string]$EnvironmentName, $Values)
+    $current = @((Invoke-RepoApi -Method GET -Path "environments/$EnvironmentName/variables" -Body $null).variables | ForEach-Object { $_.name })
+    foreach ($key in $Values.Keys) {
+      $body = @{ name = $key; value = [string]$Values[$key] }
+      if ($key -in $current) { Invoke-RepoApi -Method PATCH -Path "environments/$EnvironmentName/variables/$key" -Body $body | Out-Null }
+      else { Invoke-RepoApi -Method POST -Path "environments/$EnvironmentName/variables" -Body $body | Out-Null }
+      Write-Host "Configured $EnvironmentName : $key"
+    }
+  }
+  Set-EnvironmentVariables -EnvironmentName 'azure-lab' -Values $common
+  if ('azure-drift' -notin $environmentNames) {
+    Invoke-RepoApi -Method PUT -Path 'environments/azure-drift' -Body @{ deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true } } | Out-Null
+    Invoke-RepoApi -Method POST -Path 'environments/azure-drift/deployment-branch-policies' -Body @{ name = 'main'; type = 'branch' } | Out-Null
+  }
+  $driftValues = [ordered]@{
+    AZURE_CLIENT_ID = $outputs.drift_client_id.value
+    AZURE_TENANT_ID = $outputs.github_tenant_id.value
+    AZURE_SUBSCRIPTION_ID = $SubscriptionId.ToString()
+    TERRAFORM_CONFIG_JSON = ($config | ConvertTo-Json -Depth 10 -Compress)
+  }
+  foreach ($key in $common.Keys) { $driftValues[$key] = $common[$key] }
+  Set-EnvironmentVariables -EnvironmentName 'azure-drift' -Values $driftValues
+  $repoVariables = @((Invoke-RepoApi -Method GET -Path 'actions/variables' -Body $null).variables | ForEach-Object { $_.name })
+  if ('DRIFT_ENABLED' -in $repoVariables) {
+    Invoke-RepoApi -Method PATCH -Path 'actions/variables/DRIFT_ENABLED' -Body @{ name = 'DRIFT_ENABLED'; value = 'false' } | Out-Null
+  } else {
+    Invoke-RepoApi -Method POST -Path 'actions/variables' -Body @{ name = 'DRIFT_ENABLED'; value = 'false' } | Out-Null
+  }
+  Write-Host 'Drift configured but schedule disabled. Validate manually before enabling DRIFT_ENABLED.'
+}
